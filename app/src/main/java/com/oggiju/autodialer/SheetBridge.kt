@@ -1,0 +1,129 @@
+package com.oggiju.autodialer
+
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * 구글 시트 Apps Script 웹앱 연동 (선택 사항).
+ *
+ * - 목록 불러오기: GET  {웹앱 URL}?action=list
+ *   응답 예: [{"name":"홍길동","number":"010-1234-5678"}, ...]
+ *   또는 {"targets":[...]}
+ * - 결과 전송:       POST {웹앱 URL}  (JSON 본문)
+ *   {"action":"results","results":[{"name":"홍길동","number":"01012345678","status":"CONNECTED"}, ...]}
+ *
+ * 주소와 데이터는 기기 저장소에만 보관하며 저장소(GitHub)에는 남기지 않는다.
+ */
+object SheetBridge {
+
+    private const val TAG = "SheetBridge"
+
+    data class FetchResult(val targets: List<CallTarget>, val error: String?)
+
+    suspend fun fetchTargets(url: String): FetchResult = withContext(Dispatchers.IO) {
+        if (url.isBlank()) return@withContext FetchResult(emptyList(), "웹앱 URL이 비어 있습니다")
+        try {
+            val fullUrl = if (url.contains("?")) "$url&action=list" else "$url?action=list"
+            val connection = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15000
+                readTimeout = 25000
+                setRequestProperty("Accept", "application/json")
+                instanceFollowRedirects = true
+            }
+            val code = connection.responseCode
+            val body = if (code in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            }
+            connection.disconnect()
+            if (code !in 200..299) {
+                return@withContext FetchResult(emptyList(), "HTTP $code ${body.take(120)}")
+            }
+            val targets = parseTargets(body)
+            if (targets.isEmpty()) {
+                FetchResult(emptyList(), "응답에서 전화번호를 찾지 못했습니다")
+            } else {
+                FetchResult(targets, null)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "목록 불러오기 실패", t)
+            FetchResult(emptyList(), t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    suspend fun sendResults(url: String, targets: List<CallTarget>): Boolean =
+        withContext(Dispatchers.IO) {
+            if (url.isBlank() || targets.isEmpty()) return@withContext false
+            try {
+                val results = JSONArray()
+                targets.forEach { target ->
+                    val obj = JSONObject()
+                    obj.put("name", target.name)
+                    obj.put("number", target.number)
+                    obj.put("status", target.status.name)
+                    obj.put("note", target.note)
+                    results.put(obj)
+                }
+                val payload = JSONObject().apply {
+                    put("action", "results")
+                    put("results", results)
+                }.toString()
+
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val stream: OutputStream = connection.outputStream
+                stream.write(payload.toByteArray(Charsets.UTF_8))
+                stream.flush()
+                stream.close()
+                val code = connection.responseCode
+                connection.disconnect()
+                code in 200..299
+            } catch (t: Throwable) {
+                Log.w(TAG, "결과 전송 실패", t)
+                false
+            }
+        }
+
+    fun parseTargets(body: String): List<CallTarget> {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val array: JSONArray = try {
+            if (trimmed.startsWith("{")) {
+                val obj = JSONObject(trimmed)
+                obj.optJSONArray("targets")
+                    ?: obj.optJSONArray("rows")
+                    ?: obj.optJSONArray("data")
+                    ?: JSONArray()
+            } else {
+                JSONArray(trimmed)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "응답 파싱 실패", t)
+            return emptyList()
+        }
+
+        val out = mutableListOf<CallTarget>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val rawNumber = item.optString("number").ifBlank { item.optString("phone") }
+            val number = PhoneNumbers.normalize(rawNumber) ?: continue
+            val name = item.optString("name").trim()
+            out.add(CallTarget(name, number))
+        }
+        return out
+    }
+}

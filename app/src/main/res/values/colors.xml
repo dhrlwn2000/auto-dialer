@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#1B5E20</color>
+    <color name="primary_dark">#0D3B11</color>
+    <color name="accent">#43A047</color>
+
+    <color name="bg">#FFFFFF</color>
+    <color name="text_primary">#1B1B1B</color>
+    <color name="text_secondary">#5F6B70</color>
+
+    <color name="call_bg">#0E1114</color>
+    <color name="call_text">#FFFFFF</color>
+    <color name="call_text_dim">#9AA7AE</color>
+    <color name="call_accent">#90CAF9</color>
+
+    <color name="status_waiting">#757575</color>
+    <color name="status_dialing">#F57C00</color>
+    <color name="status_active">#1976D2</color>
+    <color name="status_connected">#2E7D32</color>
+    <color name="status_missed">#C62828</color>
+    <color name="status_failed">#6A1B9A</color>
+    <color name="danger">#C62828</color>
+</resources>
