@@ -22,8 +22,8 @@
 ## 설치
 
 1. 휴대폰에서 아래 주소로 APK를 내려받습니다.
-   - 최신 빌드: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.0.0/auto-dialer-debug.apk>
-   - 빌드 기록: <https://github.com/dhrlwn2000/auto-dialer/actions>
+   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.0.0/auto-dialer-debug.apk>
+   - 릴리스 모음: <https://github.com/dhrlwn2000/auto-dialer/releases>
 2. 내려받은 APK를 열어 설치합니다. ("출처를 알 수 없는 앱 설치" 허용이 필요할 수 있습니다.)
 3. 앱을 처음 열고 아래 두 가지를 눌러 주세요.
    - **[기본 전화 앱 설정]** → 안내 창에서 이 앱을 선택
@@ -51,15 +51,22 @@
 
 ## 빌드
 
-GitHub Actions 가 `main` 브랜치에 푸시될 때마다 디버그 APK를 만들어 Artifact와 Release(`v1.0.0`)에 올립니다.
-
 ```bash
 ./gradlew assembleDebug
 # 결과: app/build/outputs/apk/debug/app-debug.apk
 ```
 
+빌드한 APK를 Release 에 올리려면:
+
+```bash
+gh release upload v1.0.0 app/build/outputs/apk/debug/app-debug.apk --clobber
+```
+
 - Kotlin, minSdk 29(Android 10) ~ targetSdk 34(Android 14)
 - AGP 8.5.2 / Gradle 8.7 / JDK 17
+
+`keystore/debug.keystore` 는 모든 빌드가 같은 서명이 되도록 저장소에 함께 둔 디버그 키입니다.
+이 키를 쓰면 새 빌드를 이전 앱 위에 그대로 덮어 설치할 수 있습니다(앱 삭제 불필요).
 
 ## 구조
 
