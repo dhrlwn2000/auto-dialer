@@ -7,6 +7,21 @@ android {
     namespace = "com.oggiju.autodialer"
     compileSdk = 34
 
+    // 저장소에 포함된 공용 디버그 서명 키.
+    // CI 러너가 매번 새 키를 만들면 앱을 덮어 설치할 수 없으므로, 같은 키로 서명한다.
+    val sharedDebugKeyStore = rootProject.file("keystore/debug.keystore")
+
+    signingConfigs {
+        if (sharedDebugKeyStore.exists()) {
+            create("sharedDebug") {
+                storeFile = sharedDebugKeyStore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "com.oggiju.autodialer"
         minSdk = 29
@@ -21,6 +36,9 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            if (sharedDebugKeyStore.exists()) {
+                signingConfig = signingConfigs.getByName("sharedDebug")
+            }
         }
         release {
             isMinifyEnabled = false
