@@ -98,6 +98,120 @@ object SheetBridge {
             }
         }
 
+    // ---- 문자 대기열(SMS대기) ----
+
+    data class QueueResult(val jobs: List<SmsJob>, val error: String?)
+
+    /**
+     * 서버(구글 시트 Apps Script)에 쌓인 문자 대기 건을 가져온다.
+     * GET {웹앱 URL}?action=sms_queue&limit=5
+     * 응답 예: {"jobs":[{"id":"a1","number":"010-1234-5678","name":"홍길동","type":"before_call","text":"..."}]}
+     *          또는 배열 [ ... ]
+     */
+    suspend fun fetchSmsQueue(url: String, limit: Int = 5): QueueResult =
+        withContext(Dispatchers.IO) {
+            if (url.isBlank()) return@withContext QueueResult(emptyList(), "대기열 주소가 비어 있습니다")
+            try {
+                val fullUrl = if (url.contains("?")) {
+                    "$url&action=sms_queue&limit=$limit"
+                } else {
+                    "$url?action=sms_queue&limit=$limit"
+                }
+                val connection = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    setRequestProperty("Accept", "application/json")
+                    instanceFollowRedirects = true
+                }
+                val code = connection.responseCode
+                val body = if (code in 200..299) {
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                } else {
+                    connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                }
+                connection.disconnect()
+                if (code !in 200..299) {
+                    return@withContext QueueResult(emptyList(), "HTTP $code ${body.take(120)}")
+                }
+                QueueResult(parseSmsJobs(body), null)
+            } catch (t: Throwable) {
+                Log.w(TAG, "문자 대기열 불러오기 실패", t)
+                QueueResult(emptyList(), t.message ?: t.javaClass.simpleName)
+            }
+        }
+
+    fun parseSmsJobs(body: String): List<SmsJob> {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val array: JSONArray = try {
+            if (trimmed.startsWith("{")) {
+                val obj = JSONObject(trimmed)
+                obj.optJSONArray("jobs") ?: obj.optJSONArray("rows") ?: JSONArray()
+            } else {
+                JSONArray(trimmed)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "문자 대기열 파싱 실패", t)
+            return emptyList()
+        }
+
+        val out = mutableListOf<SmsJob>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val text = item.optString("text").trim()
+            if (text.isEmpty()) continue
+            val rawNumber = item.optString("number").ifBlank { item.optString("phone") }
+            val number = PhoneNumbers.normalize(rawNumber) ?: continue
+            out.add(
+                SmsJob(
+                    id = item.optString("id"),
+                    name = item.optString("name").trim(),
+                    number = number,
+                    type = item.optString("type").trim(),
+                    text = text
+                )
+            )
+        }
+        return out
+    }
+
+    /**
+     * 문자 한 건의 처리 결과를 서버에 돌려준다.
+     * POST {웹앱 URL}
+     * {"action":"sms_result","id":"a1","status":"sent|failed|sending","note":"..."}
+     */
+    suspend fun reportSmsResult(url: String, id: String, status: String, note: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (url.isBlank() || id.isBlank()) return@withContext false
+            try {
+                val payload = JSONObject().apply {
+                    put("action", "sms_result")
+                    put("id", id)
+                    put("status", status)
+                    put("note", note)
+                }.toString()
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                connection.outputStream.use { stream ->
+                    stream.write(payload.toByteArray(Charsets.UTF_8))
+                    stream.flush()
+                }
+                val code = connection.responseCode
+                connection.disconnect()
+                code in 200..299
+            } catch (t: Throwable) {
+                Log.w(TAG, "문자 결과 전송 실패", t)
+                false
+            }
+        }
+
     fun parseTargets(body: String): List<CallTarget> {
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return emptyList()

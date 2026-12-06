@@ -10,6 +10,18 @@ enum class CallStatus {
     FAILED      // 발신 실패
 }
 
+/** 시트 대기열에서 받아 온 문자 한 건 */
+data class SmsJob(
+    val id: String,
+    val name: String,
+    val number: String,
+    val type: String,
+    val text: String
+) {
+    val displayName: String
+        get() = if (name.isBlank()) number else name
+}
+
 /** 발신 목록 한 건 */
 data class CallTarget(
     val name: String,

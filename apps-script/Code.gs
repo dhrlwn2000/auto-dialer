@@ -1,21 +1,42 @@
 /**
- * 구글 시트 + Apps Script 웹앱 예시 (선택 사항).
+ * 구글 시트 + Apps Script 웹앱 (선택 사항).
  *
- * 1) 구글 시트를 만들고 A열=이름, B열=전화번호 로 목록을 채운다.
- * 2) 확장 프로그램 > Apps Script 에서 이 코드를 붙여넣는다.
- * 3) 배포 > 새 배포 > 유형: 웹 앱, 실행: 나, 액세스: 링크가 있는 모든 사용자.
- * 4) 배포 후 나온 웹 앱 URL(/exec)을 앱의 [구글 시트 연동]에 붙여넣는다.
+ * 두 가지 일을 합니다.
+ *   1) 발신 목록·결과 연동  — action=list, action=results
+ *   2) 문자 대기열 연동     — action=sms_queue, action=sms_result, action=sms_enqueue
  *
- * 주의: 웹 앱 URL을 알면 누구나 목록을 읽을 수 있다. 실제 고객 전화번호를 넣는 시트라면
- *       배포 액세스를 '링크가 있는 모든 사용자'로 두지 말고, 별도 시트/테스트용 번호로만 확인한다.
+ * 설치
+ *   1) 구글 시트를 만들고 첫 탭 A열=이름, B열=전화번호 로 목록을 채운다.
+ *   2) 문자 대기열을 쓸 때는 'SMS대기' 탭을 만들고 1행에 아래 머리글을 넣는다.
+ *      A 대기ID | B 연락처 | C 고객명 | D 종류 | E 문자내용 | F 상태 | G 요청시각 | H 발송시각 | I 메모
+ *   3) 확장 프로그램 > Apps Script 에서 이 코드를 붙여넣는다.
+ *   4) 배포 > 새 배포 > 유형: 웹 앱, 실행: 나, 액세스: 링크가 있는 모든 사용자.
+ *      이미 배포한 웹앱이 있으면 [배포 관리] > 편집 > 버전: 새 버전 으로 올리면 주소(/exec)가 그대로 유지된다.
+ *   5) 나온 웹 앱 URL(/exec)을 앱의 [시트 주소] 에 붙여넣는다.
+ *
+ * 주의: 웹 앱 URL을 알면 누구나 목록을 읽을 수 있다. 실제 고객 전화번호가 들어 있는 시트라면
+ *       URL을 공개된 곳(저장소·블로그·채팅방)에 올리지 않는다.
  */
+
+var SMS_TAB = 'SMS대기';
+var SMS_HEADER = [
+  '대기ID', '연락처', '고객명', '종류', '문자내용', '상태', '요청시각', '발송시각', '메모'
+];
 
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || 'list';
-  if (action === 'list') {
-    return jsonOut(listTargets_());
+  try {
+    if (action === 'list') {
+      return jsonOut(listTargets_());
+    }
+    if (action === 'sms_queue') {
+      var limit = Number((e && e.parameter && e.parameter.limit) || 5);
+      return jsonOut(smsQueue_(isNaN(limit) ? 5 : limit));
+    }
+    return jsonOut({ ok: false, error: 'unknown action: ' + action });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
   }
-  return jsonOut({ ok: false, error: 'unknown action: ' + action });
 }
 
 function doPost(e) {
@@ -25,12 +46,24 @@ function doPost(e) {
   } catch (err) {
     return jsonOut({ ok: false, error: 'invalid json' });
   }
-  if (body.action === 'results') {
-    appendResults_(body.results || []);
-    return jsonOut({ ok: true });
+  try {
+    if (body.action === 'results') {
+      appendResults_(body.results || []);
+      return jsonOut({ ok: true });
+    }
+    if (body.action === 'sms_result') {
+      return jsonOut(smsResult_(body));
+    }
+    if (body.action === 'sms_enqueue') {
+      return jsonOut(smsEnqueue_(body.jobs || []));
+    }
+    return jsonOut({ ok: false, error: 'unknown action: ' + body.action });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
   }
-  return jsonOut({ ok: false, error: 'unknown action' });
 }
+
+// ---- 발신 목록 / 결과 ----
 
 function listTargets_() {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
@@ -57,6 +90,99 @@ function appendResults_(results) {
   results.forEach(function (item) {
     sheet.appendRow([now, item.name || '', item.number || '', item.status || '', item.note || '']);
   });
+}
+
+// ---- 문자 대기열 ----
+
+/** 'SMS대기' 탭을 가져오고, 없으면 머리글까지 만들어 준다. */
+function smsSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SMS_TAB);
+  if (!sheet) {
+    sheet = ss.insertSheet(SMS_TAB);
+    sheet.appendRow(SMS_HEADER);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+/**
+ * 대기 중인 문자를 가져온다. 상태가 비어 있거나 '대기' 인 행만.
+ * 응답: { ok:true, jobs:[{id, number, name, type, text}] }
+ */
+function smsQueue_(limit) {
+  var sheet = smsSheet_();
+  var last = sheet.getLastRow();
+  if (last < 2) return { ok: true, jobs: [] };
+
+  var values = sheet.getRange(2, 1, last - 1, SMS_HEADER.length).getValues();
+  var jobs = [];
+  for (var i = 0; i < values.length && jobs.length < limit; i++) {
+    var row = values[i];
+    var status = String(row[5] || '').trim();
+    if (status !== '' && status !== '대기') continue;
+    var number = String(row[1] || '').trim();
+    var text = String(row[4] || '').trim();
+    if (!number || !text) continue;
+    jobs.push({
+      id: String(row[0] || '').trim(),
+      number: number,
+      name: String(row[2] || '').trim(),
+      type: String(row[3] || '').trim(),
+      text: text
+    });
+  }
+  return { ok: true, jobs: jobs };
+}
+
+/**
+ * 앱이 보내 준 처리 결과를 기록한다.
+ * body: {id, status: sending|sent|failed, note}
+ */
+function smsResult_(body) {
+  var sheet = smsSheet_();
+  var id = String(body.id || '').trim();
+  if (!id) return { ok: false, error: 'id 가 없습니다' };
+
+  var last = sheet.getLastRow();
+  if (last < 2) return { ok: false, error: '대기열이 비어 있습니다' };
+  var ids = sheet.getRange(2, 1, last - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() !== id) continue;
+    var row = i + 2;
+    var status = String(body.status || '').trim();
+    var label = status === 'sent' ? '발송완료' : (status === 'failed' ? '실패' : (status === 'sending' ? '발송중' : status));
+    sheet.getRange(row, 6).setValue(label);
+    if (status === 'sent' || status === 'failed') {
+      sheet.getRange(row, 8).setValue(new Date());
+    }
+    if (body.note) {
+      sheet.getRange(row, 9).setValue(String(body.note));
+    }
+    return { ok: true, row: row };
+  }
+  return { ok: false, error: 'id 를 찾지 못했습니다: ' + id };
+}
+
+/**
+ * 문자를 대기열에 넣는다. (서버·자동화에서 호출)
+ * body: {jobs:[{number, name, type, text}]}  → 각 행에 대기ID 를 만들어 기록
+ */
+function smsEnqueue_(jobs) {
+  if (!jobs || !jobs.length) return { ok: false, error: 'jobs 가 없습니다' };
+  var sheet = smsSheet_();
+  var now = new Date();
+  var rows = [];
+  jobs.forEach(function (job) {
+    var number = String(job.number || '').trim();
+    var text = String(job.text || '').trim();
+    if (!number || !text) return;
+    var id = Utilities.getUuid().replace(/-/g, '').substring(0, 12);
+    rows.push([id, number, job.name || '', job.type || '', text, '대기', now, '', '']);
+  });
+  if (!rows.length) return { ok: false, error: '유효한 job 이 없습니다' };
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, SMS_HEADER.length).setValues(rows);
+  return { ok: true, added: rows.length, ids: rows.map(function (r) { return r[0]; }) };
 }
 
 function jsonOut(obj) {

@@ -130,11 +130,38 @@ class DialerForegroundService : Service() {
             AutoDialManager.notifyChanged()
             updateNotification()
 
-            val connected = dialOnce(target)
+            // 전화 걸기 전 사전 안내 문자 (문자 발송 모드가 켜져 있을 때만)
+            if (AutoDialManager.smsEnabled && AutoDialManager.smsBeforeCall) {
+                target.note = "사전 문자 발송 중"
+                AutoDialManager.notifyChanged()
+                updateNotification()
+                val sms = SmsSender.send(this, target.number, AutoDialManager.smsBeforeText)
+                Log.i(TAG, "사전 문자 ${if (sms.ok) "발송" else "실패"} — ${sms.detail}")
+                if (!AutoDialManager.running) break
+                // 문자가 먼저 도착할 수 있도록 잠깐 쉬었다가 건다.
+                delay(1_500L)
+            }
 
-            target.status = if (connected) CallStatus.CONNECTED else CallStatus.MISSED
-            target.note = if (connected) "연결됨" else "부재"
+            val connected = dialOnce(target)
+            val failedToPlace = target.status == CallStatus.FAILED
+
+            if (failedToPlace) {
+                target.status = CallStatus.FAILED
+                target.note = "발신 실패"
+            } else {
+                target.status = if (connected) CallStatus.CONNECTED else CallStatus.MISSED
+                target.note = if (connected) "연결됨" else "부재"
+            }
             AutoDialManager.notifyChanged()
+
+            // 부재로 끝난 건에는 통화 가능 시간을 요청하는 문자를 보낸다.
+            if (!connected && !failedToPlace &&
+                AutoDialManager.smsEnabled && AutoDialManager.smsOnMiss
+            ) {
+                val sms = SmsSender.send(this, target.number, AutoDialManager.smsMissText)
+                Log.i(TAG, "부재 문자 ${if (sms.ok) "발송" else "실패"} — ${sms.detail}")
+            }
+
             index++
 
             if (AutoDialManager.running && index < AutoDialManager.targets.size) {

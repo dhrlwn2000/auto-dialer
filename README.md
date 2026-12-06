@@ -16,18 +16,22 @@
 5. **쉬운 번호 입력**
    메인 화면에 `이름 전화번호` 또는 `전화번호` 를 여러 줄로 붙여넣고 바로 시작하면 됩니다.
    구글 시트 Apps Script 웹앱 주소를 넣어 목록을 불러오고 결과를 시트에 남기는 연동은 선택 사항입니다.
-6. **개인정보 없음**
-   이 저장소에는 전화번호·시트 ID·API 키가 들어 있지 않습니다. 입력한 목록은 기기 안에만 저장됩니다.
+6. **문자 자동 발송 (v1.1.0)**
+   전화 걸기 직전 사전 안내 문자, 부재로 끝난 건에 통화 가능 시간 요청 문자를 자동으로 보냅니다.
+   긴 문구는 자동으로 LMS(장문)로 나눠 보내고, 시트(`SMS대기` 탭)에 쌓인 문자도 30초마다 확인해 대신 발송합니다.
+7. **개인정보 없음**
+   이 저장소에는 고객 전화번호·시트 ID·API 키가 들어 있지 않습니다. 입력한 목록과 시트 주소는 기기 안에만 저장됩니다.
 
 ## 설치
 
 1. 휴대폰에서 아래 주소로 APK를 내려받습니다.
-   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.0.0/auto-dialer-debug.apk>
+   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.1.0/auto-dialer-debug.apk>
    - 릴리스 모음: <https://github.com/dhrlwn2000/auto-dialer/releases>
 2. 내려받은 APK를 열어 설치합니다. ("출처를 알 수 없는 앱 설치" 허용이 필요할 수 있습니다.)
-3. 앱을 처음 열고 아래 두 가지를 눌러 주세요.
+3. 앱을 처음 열고 아래를 눌러 주세요.
    - **[기본 전화 앱 설정]** → 안내 창에서 이 앱을 선택
    - **[권한 허용]** → 전화 걸기·통화 상태·알림 권한 허용
+   - 문자를 쓸 때는 **[문자 발송 모드]** 를 켜고 나오는 **문자(SMS) 권한**을 허용
 
 ## 사용법
 
@@ -49,6 +53,26 @@
 `apps-script/Code.gs` 를 구글 시트의 Apps Script에 붙여넣고 웹 앱으로 배포한 뒤, 그 `/exec` 주소를 앱의 **[시트에서 불러오기]** 에 넣습니다.
 응답 형식은 `[{"name":"홍길동","number":"010-1234-5678"}, …]` 이고, 발신이 끝나면 결과를 `발신결과` 시트에 기록합니다.
 
+### 문자 자동 발송
+
+앱의 **문자 자동 발송** 칸에서 켜고 끕니다. 문자 발송 모드가 꺼져 있으면 문자는 한 통도 나가지 않습니다.
+
+| 항목 | 하는 일 |
+| --- | --- |
+| 발신 전 사전 안내 문자 | 자동 발신에서 전화를 걸기 1.5초 전에 같은 번호로 사전 문자를 보냅니다 |
+| 부재중 문자 | 부재로 끝난 건에만 "통화 가능하신 시간 남겨주시면…" 문자를 보냅니다(발신 자체가 실패한 건은 제외) |
+| 시트에 쌓인 문자 | `SMS대기` 탭에 `대기` 로 쌓인 문자를 30초마다 확인해 발송하고 결과를 되돌려 적습니다 |
+
+- 문구는 **[문구 보기·수정]** 에서 바로 고칠 수 있고, **[시험 발송]** 으로 내 번호에 먼저 보내 볼 수 있습니다.
+- 90자(한글)를 넘는 문구는 `SmsManager.divideMessage` + `sendMultipartTextMessage` 로 조각을 나눠 보냅니다(LMS).
+- 시트 연동은 **[시트 주소]** 에 웹앱 `/exec` 주소를 한 번 붙여넣으면 기기에만 저장됩니다.
+
+시트 쪽 준비:
+
+1. `SMS대기` 탭을 만들고 1행에 `대기ID | 연락처 | 고객명 | 종류 | 문자내용 | 상태 | 요청시각 | 발송시각 | 메모` 를 넣습니다(스크립트가 탭이 없으면 만들어 줍니다).
+2. 서버·자동화는 행을 추가하거나 `POST {"action":"sms_enqueue","jobs":[{"number":"010-…","name":"홍길동","type":"before_call","text":"…"}]}` 로 넣습니다.
+3. 앱은 `GET ?action=sms_queue&limit=5` 로 받아 가고, 건마다 `POST {"action":"sms_result","id":"…","status":"sending|sent|failed","note":"…"}` 로 결과를 돌려줍니다.
+
 ## 빌드
 
 ```bash
@@ -59,7 +83,7 @@
 빌드한 APK를 Release 에 올리려면:
 
 ```bash
-gh release upload v1.0.0 app/build/outputs/apk/debug/app-debug.apk --clobber
+gh release upload v1.1.0 app/build/outputs/apk/debug/app-debug.apk --clobber
 ```
 
 - Kotlin, minSdk 29(Android 10) ~ targetSdk 34(Android 14)
@@ -77,7 +101,9 @@ gh release upload v1.0.0 app/build/outputs/apk/debug/app-debug.apk --clobber
 | `AutoDialerInCallService.kt` | 통화 상태 제어(응답 전 무음·화면 숨김, 응답 시 알림, 시간 초과 종료) |
 | `InCallActivity.kt` | 통화 화면(음소거, 스피커폰, 키패드, 종료) |
 | `AutoDialManager.kt` | 진행 상태·설정·목록 저장 |
-| `SheetBridge.kt` | 구글 시트(Apps Script) 연동 |
+| `SheetBridge.kt` | 구글 시트(Apps Script) 연동 — 목록·결과·문자 대기열 |
+| `SmsSender.kt` | 문자 발송(SMS/LMS), 발송 결과 수신(`SmsSentReceiver`) |
+| `SmsQueueService.kt` | `SMS대기` 탭을 30초마다 확인해 문자를 보내는 포그라운드 서비스 |
 
 ## 참고
 

@@ -13,10 +13,12 @@ object Notifications {
 
     const val CHANNEL_PROGRESS = "auto_dialer_progress"
     const val CHANNEL_CALL = "auto_dialer_call"
+    const val CHANNEL_SMS = "auto_dialer_sms"
 
     const val PROGRESS_ID = 1001
     const val CALL_ID = 1002
     const val SUMMARY_ID = 1003
+    const val SMS_QUEUE_ID = 1004
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -42,6 +44,17 @@ object Notifications {
 
         manager.createNotificationChannel(progress)
         manager.createNotificationChannel(call)
+
+        val sms = NotificationChannel(
+            CHANNEL_SMS,
+            context.getString(R.string.channel_sms),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = context.getString(R.string.channel_sms_desc)
+            setShowBadge(false)
+            enableVibration(false)
+        }
+        manager.createNotificationChannel(sms)
     }
 
     private fun mainPendingIntent(context: Context): PendingIntent {
@@ -145,6 +158,31 @@ object Notifications {
         if (fullScreen) {
             builder.setFullScreenIntent(pending, true)
         }
+        return builder.build()
+    }
+
+    /** 문자 대기열 감시 알림 (중지 버튼 포함) */
+    fun smsQueue(context: Context, text: String): Notification {
+        ensureChannels(context)
+        val builder = NotificationCompat.Builder(context, CHANNEL_SMS)
+            .setSmallIcon(R.drawable.ic_stat_sms)
+            .setContentTitle("문자 자동 발송 대기 중")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(mainPendingIntent(context))
+        val stop = Intent(context, SmsQueueService::class.java).setAction(SmsQueueService.ACTION_STOP)
+        val stopPending = PendingIntent.getService(
+            context,
+            31,
+            stop,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(R.drawable.ic_stat_sms, "중지", stopPending)
         return builder.build()
     }
 

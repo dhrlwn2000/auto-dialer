@@ -27,8 +27,29 @@ object AutoDialManager {
     private const val KEY_MUTE = "mute_before_answer"
     private const val KEY_SCRIPT = "apps_script_url"
 
+    // ---- 문자 자동 발송 설정 ----
+    private const val KEY_SMS_ENABLED = "sms_enabled"
+    private const val KEY_SMS_BEFORE = "sms_before_call"
+    private const val KEY_SMS_MISS = "sms_on_miss"
+    private const val KEY_SMS_QUEUE = "sms_queue_enabled"
+    private const val KEY_SMS_QUEUE_URL = "sms_queue_url"
+    private const val KEY_SMS_BEFORE_TEXT = "sms_before_text"
+    private const val KEY_SMS_MISS_TEXT = "sms_miss_text"
+    private const val KEY_SMS_TEST_NUMBER = "sms_test_number"
+
     const val DEFAULT_TIMEOUT_SECONDS = 25
     const val DEFAULT_WAIT_SECONDS = 3
+
+    /** 확정된 기본 문구. 앱 화면에서 고칠 수 있다. */
+    const val DEFAULT_SMS_BEFORE =
+        "안녕하십니까.\n의정종합법률사무소입니다.\n\n" +
+            "신청하신 개인회생 무료 상담 차 곧 070-5275-3921로 전화드리겠습니다.\n\n" +
+            "전화 잘 받아주시면 채무 부담 최소화하실 수 있도록 안내드리겠습니다."
+
+    const val DEFAULT_SMS_MISS =
+        "안녕하십니까\n의정종합법률사무소입니다.\n\n" +
+            "개인회생 무료 상담 차 연락드렸습니다.\n\n" +
+            "통화 가능하신 시간 남겨주시면 채무 부담 최소화하실 수 있도록 안내드리겠습니다."
 
     /** 발신 목록 (메모리 + SharedPreferences 백업) */
     val targets: MutableList<CallTarget> = mutableListOf()
@@ -76,6 +97,80 @@ object AutoDialManager {
     val muteBeforeAnswer: Boolean
         get() = prefs?.getBoolean(KEY_MUTE, true) ?: true
 
+    // ---- 문자 자동 발송 ----
+    /** 문자 발송 모드 전체 스위치 (기본 꺼짐 — 켜야 문자를 보낸다) */
+    var smsEnabled: Boolean
+        get() = prefs?.getBoolean(KEY_SMS_ENABLED, false) ?: false
+        set(value) {
+            prefs?.edit()?.putBoolean(KEY_SMS_ENABLED, value)?.apply()
+        }
+
+    /** 자동 발신에서 전화 걸기 직전에 사전 문자를 보낸다 */
+    var smsBeforeCall: Boolean
+        get() = prefs?.getBoolean(KEY_SMS_BEFORE, true) ?: true
+        set(value) {
+            prefs?.edit()?.putBoolean(KEY_SMS_BEFORE, value)?.apply()
+        }
+
+    /** 부재로 끝난 건에 통화 가능 시간 요청 문자를 보낸다 */
+    var smsOnMiss: Boolean
+        get() = prefs?.getBoolean(KEY_SMS_MISS, true) ?: true
+        set(value) {
+            prefs?.edit()?.putBoolean(KEY_SMS_MISS, value)?.apply()
+        }
+
+    /** 시트 대기열(Apps Script)에서 받은 문자를 주기적으로 발송한다 */
+    var smsQueueEnabled: Boolean
+        get() = prefs?.getBoolean(KEY_SMS_QUEUE, false) ?: false
+        set(value) {
+            prefs?.edit()?.putBoolean(KEY_SMS_QUEUE, value)?.apply()
+        }
+
+    /** 문자 대기열을 읽고 결과를 돌려보낼 Apps Script 웹앱 주소 (기본값 없음 — 한 번 붙여넣으면 기억한다) */
+    var smsQueueUrl: String
+        get() = prefs?.getString(KEY_SMS_QUEUE_URL, "").orEmpty()
+        set(value) {
+            prefs?.edit()?.putString(KEY_SMS_QUEUE_URL, value.trim())?.apply()
+        }
+
+    var smsBeforeText: String
+        get() = prefs?.getString(KEY_SMS_BEFORE_TEXT, DEFAULT_SMS_BEFORE).orEmpty()
+            .ifBlank { DEFAULT_SMS_BEFORE }
+        set(value) {
+            prefs?.edit()?.putString(KEY_SMS_BEFORE_TEXT, value)?.apply()
+        }
+
+    var smsMissText: String
+        get() = prefs?.getString(KEY_SMS_MISS_TEXT, DEFAULT_SMS_MISS).orEmpty()
+            .ifBlank { DEFAULT_SMS_MISS }
+        set(value) {
+            prefs?.edit()?.putString(KEY_SMS_MISS_TEXT, value)?.apply()
+        }
+
+    var smsTestNumber: String
+        get() = prefs?.getString(KEY_SMS_TEST_NUMBER, "").orEmpty()
+        set(value) {
+            prefs?.edit()?.putString(KEY_SMS_TEST_NUMBER, value.trim())?.apply()
+        }
+
+    // ---- 문자 발송 진행 상태 (화면 표시용, 메모리) ----
+    @Volatile var smsQueueRunning: Boolean = false
+    @Volatile var smsSentCount: Int = 0
+    @Volatile var smsFailedCount: Int = 0
+    @Volatile var smsLastPollText: String = ""
+    @Volatile var smsLastPollAt: Long = 0L
+
+    fun addSmsResult(ok: Boolean) {
+        if (ok) smsSentCount += 1 else smsFailedCount += 1
+        notifyChanged()
+    }
+
+    fun markPoll(text: String) {
+        smsLastPollText = text
+        smsLastPollAt = System.currentTimeMillis()
+        notifyChanged()
+    }
+
     var appsScriptUrl: String
         get() = prefs?.getString(KEY_SCRIPT, "").orEmpty()
         set(value) {
@@ -87,6 +182,15 @@ object AutoDialManager {
         set(value) {
             prefs?.edit()?.putString(KEY_INPUT, value)?.apply()
         }
+
+    fun saveSmsSettings(enabled: Boolean, beforeCall: Boolean, onMiss: Boolean, queue: Boolean) {
+        prefs?.edit()
+            ?.putBoolean(KEY_SMS_ENABLED, enabled)
+            ?.putBoolean(KEY_SMS_BEFORE, beforeCall)
+            ?.putBoolean(KEY_SMS_MISS, onMiss)
+            ?.putBoolean(KEY_SMS_QUEUE, queue)
+            ?.apply()
+    }
 
     fun saveSettings(timeoutSeconds: Int, waitSeconds: Int, muteBeforeAnswer: Boolean) {
         prefs?.edit()
