@@ -72,6 +72,7 @@
 1. `SMS대기` 탭을 만들고 1행에 `대기ID | 연락처 | 고객명 | 종류 | 문자내용 | 상태 | 요청시각 | 발송시각 | 메모` 를 넣습니다(스크립트가 탭이 없으면 만들어 줍니다).
 2. 서버·자동화는 행을 추가하거나 `POST {"action":"sms_enqueue","jobs":[{"number":"010-…","name":"홍길동","type":"before_call","text":"…"}]}` 로 넣습니다.
 3. 앱은 `GET ?action=sms_queue&limit=5` 로 받아 가고, 건마다 `POST {"action":"sms_result","id":"…","status":"sending|sent|failed","note":"…"}` 로 결과를 돌려줍니다.
+4. 이미 다른 자동화가 돌고 있는 스크립트를 고치지 않고 **새 스크립트를 따로 만들어도** 됩니다. 그때는 `Code.gs` 위의 `SPREADSHEET_ID` 에 시트 ID를 넣으면 그 시트를 봅니다.
 
 ## 빌드
 

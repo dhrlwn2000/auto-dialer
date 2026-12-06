@@ -19,6 +19,17 @@
  */
 
 var SMS_TAB = 'SMS대기';
+
+/**
+ * 빈 값이면 이 스크립트가 붙어 있는 시트를 쓴다(시트에서 [확장 프로그램 > Apps Script]로 연 경우).
+ * 시트와 붙어 있지 않은 독립 스크립트로 만들었다면 여기에 시트 ID를 넣는다.
+ */
+var SPREADSHEET_ID = '';
+
+function ss_() {
+  return SPREADSHEET_ID ? SpreadsheetApp.openById(SPREADSHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+}
+
 var SMS_HEADER = [
   '대기ID', '연락처', '고객명', '종류', '문자내용', '상태', '요청시각', '발송시각', '메모'
 ];
@@ -66,7 +77,7 @@ function doPost(e) {
 // ---- 발신 목록 / 결과 ----
 
 function listTargets_() {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  var sheet = ss_().getSheets()[0];
   var values = sheet.getDataRange().getValues();
   var out = [];
   for (var i = 0; i < values.length; i++) {
@@ -80,7 +91,7 @@ function listTargets_() {
 }
 
 function appendResults_(results) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = ss_();
   var name = '발신결과';
   var sheet = ss.getSheetByName(name) || ss.insertSheet(name);
   if (sheet.getLastRow() === 0) {
@@ -96,7 +107,7 @@ function appendResults_(results) {
 
 /** 'SMS대기' 탭을 가져오고, 없으면 머리글까지 만들어 준다. */
 function smsSheet_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = ss_();
   var sheet = ss.getSheetByName(SMS_TAB);
   if (!sheet) {
     sheet = ss.insertSheet(SMS_TAB);
