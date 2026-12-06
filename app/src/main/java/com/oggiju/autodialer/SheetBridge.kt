@@ -77,26 +77,54 @@ object SheetBridge {
                     put("results", results)
                 }.toString()
 
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 25000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("Accept", "application/json")
-                }
-                val stream: OutputStream = connection.outputStream
-                stream.write(payload.toByteArray(Charsets.UTF_8))
-                stream.flush()
-                stream.close()
-                val code = connection.responseCode
-                connection.disconnect()
+                val code = postJson(url, payload)
                 code in 200..299
             } catch (t: Throwable) {
                 Log.w(TAG, "결과 전송 실패", t)
                 false
             }
         }
+
+    /**
+     * JSON 본문을 POST 한다. Apps Script 웹앱은 POST 에 302 로 답하는 경우가 있어
+     * 리다링크를 직접 따라가며 같은 메서드·본문을 다시 보낸다(기본 HttpURLConnection 은 302 에서 GET 으로 바꾸다).
+     */
+    private fun postJson(url: String, payload: String): Int {
+        var current = url
+        var attempt = 0
+        while (attempt < 6) {
+            attempt += 1
+            val connection = (URL(current).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15000
+                readTimeout = 25000
+                doOutput = true
+                instanceFollowRedirects = false
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                connection.outputStream.use { stream ->
+                    stream.write(payload.toByteArray(Charsets.UTF_8))
+                    stream.flush()
+                }
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                    connection.disconnect()
+                    if (location.isNullOrBlank()) return code
+                    current = location
+                    continue
+                }
+                connection.disconnect()
+                return code
+            } catch (t: Throwable) {
+                connection.disconnect()
+                throw t
+            }
+        }
+        return -1
+    }
 
     // ---- 문자 대기열(SMS대기) ----
 
@@ -191,21 +219,7 @@ object SheetBridge {
                     put("status", status)
                     put("note", note)
                 }.toString()
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 25000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("Accept", "application/json")
-                }
-                connection.outputStream.use { stream ->
-                    stream.write(payload.toByteArray(Charsets.UTF_8))
-                    stream.flush()
-                }
-                val code = connection.responseCode
-                connection.disconnect()
-                code in 200..299
+                postJson(url, payload) in 200..299
             } catch (t: Throwable) {
                 Log.w(TAG, "문자 결과 전송 실패", t)
                 false
