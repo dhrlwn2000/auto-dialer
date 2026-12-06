@@ -4,6 +4,9 @@
  * 두 가지 일을 합니다.
  *   1) 발신 목록·결과 연동  — action=list, action=results
  *   2) 문자 대기열 연동     — action=sms_queue, action=sms_result, action=sms_enqueue
+ *  참고: 실제 '의정 자동 컨택 관리' 시트에 붙어 있는 운영 스크립트는 이 파일보다 기능이 많다.
+ *        (LockService 락, 문자 만료/발송중 정리, health, sheet_read+ sms_sent_map, add_lead,
+ *         add_optout/수신거부목록, expected_status 조건부 sheet_update)
  *
  * 설치
  *   1) 구글 시트를 만들고 첫 탭 A열=이름, B열=전화번호 로 목록을 채운다.
