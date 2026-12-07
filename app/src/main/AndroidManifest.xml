@@ -97,6 +97,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- 배터리 절전으로 문자 대기열 서비스가 강제 종료되면 4분마다 깨워 다시 띄운다 -->
+        <receiver
+            android:name=".ServiceWatchdogReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.oggiju.autodialer.action.WATCHDOG_WAKE" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>

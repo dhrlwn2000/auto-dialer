@@ -98,6 +98,8 @@ class SmsQueueService : Service() {
             stopSelf()
             return
         }
+        // 배터리 절전으로 서비스가 죽어도 다시 살아나도록 워치독(4분 알람 + 15분 작업)을 보장한다.
+        ServiceWatchdog.ensureScheduled(this)
         enterForeground()
         acquireWakeLock()
         if (pollJob?.isActive == true) return
@@ -107,6 +109,8 @@ class SmsQueueService : Service() {
     }
 
     private fun stopQueue() {
+        // 사용자가 끄거나 설정이 꺼진 경우에는 워치독이 다시 켜지 않도록 함께 해제한다.
+        ServiceWatchdog.cancel(this)
         AutoDialManager.smsQueueRunning = false
         AutoDialManager.notifyChanged()
         pollJob?.cancel()

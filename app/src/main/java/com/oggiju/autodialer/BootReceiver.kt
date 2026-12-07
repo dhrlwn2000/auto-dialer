@@ -43,13 +43,16 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
+        // 부팅·업데이트 뒤에는 알람이 지워지므로 워치독을 다시 예약한다.
+        ServiceWatchdog.ensureScheduled(context)
+
         val service = Intent(context, SmsQueueService::class.java)
             .setAction(SmsQueueService.ACTION_START)
         try {
             ContextCompat.startForegroundService(context, service)
             Log.i(TAG, "문자 대기열 서비스를 다시 시작했습니다")
         } catch (t: Throwable) {
-            // Android 14+ 에서 백그라운드 시작이 막히면 앱을 열 때 다시 시도된다.
+            // Android 14+ 에서 백그라운드 시작이 막히면 워치독이 다시 시도한다.
             Log.w(TAG, "문자 대기열 서비스를 시작하지 못했습니다", t)
         }
     }

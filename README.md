@@ -28,13 +28,17 @@
 9. **폰 배터리 상태 전송 (v1.3.1)**
    대기열을 확인할 때마다 배터리 잔량(`battery_pct`)과 충전 여부(`is_charging`)를 함께 보내,
    시트의 `?action=health` 에서 폰이 살아 있는지·배터리가 얼마인지 볼 수 있습니다.
-10. **개인정보 없음**
+10. **백그라운드에서 멈춰도 스스로 부활 (v1.3.2)**
+   삼성 One UI 같은 배터리 절전이 문자 대기열 서비스를 강제 종료해도, 4분마다 깨우는 알람(`AlarmManager`, Doze 에서도 동작)
+   과 15분마다 확인하는 백업 작업(`WorkManager`)이 서비스를 다시 띄웁니다. 앱을 다시 열지 않아도
+   대기 중인 문자가 계속 나갑니다. 문자 발송 모드·시트 대기열 사용을 끄면 워치독도 함께 꺼집니다.
+11. **개인정보 없음**
    이 저장소에는 고객 전화번호·시트 ID·API 키가 들어 있지 않습니다. 입력한 목록과 시트 주소는 기기 안에만 저장됩니다.
 
 ## 설치
 
 1. 휴대폰에서 아래 주소로 APK를 내려받습니다.
-   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.3.1/auto-dialer-debug.apk>
+   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.3.2/auto-dialer-debug.apk>
    - 릴리스 모음: <https://github.com/dhrlwn2000/auto-dialer/releases>
 2. 내려받은 APK를 열어 설치합니다. ("출처를 알 수 없는 앱 설치" 허용이 필요할 수 있습니다.)
 3. 앱을 처음 열고 아래를 눌러 주세요.
@@ -89,7 +93,7 @@ v1.2.0 부터는 `.github/workflows/build-release.yml` 이 `v*` 태그를 받아
 (이 워크플로 파일은 GitHub App 에 `workflows` 권한이 없으면 앱이 올릴 수 없으므로, 웹에서 한 번 올려 둔 뒤부터 동작합니다.)
 
 ```bash
-git tag v1.3.1 && git push origin v1.3.1
+git tag v1.3.2 && git push origin v1.3.2
 ```
 
 로컬에서 직접 빌드하려면:
@@ -102,7 +106,7 @@ git tag v1.3.1 && git push origin v1.3.1
 빌드한 APK를 Release 에 올리려면:
 
 ```bash
-gh release upload v1.3.1 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-debug.apk --clobber
+gh release upload v1.3.2 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-debug.apk --clobber
 ```
 
 - Kotlin, minSdk 29(Android 10) ~ targetSdk 34(Android 14)
@@ -124,6 +128,9 @@ gh release upload v1.3.1 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-d
 | `SmsSender.kt` | 문자 발송(SMS/LMS), 발송 결과 수신(`SmsSentReceiver`) |
 | `SmsQueueService.kt` | `SMS대기` 탭을 30초마다 확인해 문자를 보내는 포그라운드 서비스 |
 | `BootReceiver.kt` | 폰 재부팅·앱 업데이트 후 문자 대기열 서비스를 다시 시작 |
+| `ServiceWatchdog.kt` | 4분 알람 + 15분 WorkManager 로 문자 대기열 서비스를 자동 부활 |
+| `ServiceWatchdogReceiver.kt` | 워치독 알람을 받아 서비스를 다시 띄우고 다음 알람을 재예약 |
+| `SmsQueueWatchdogWorker.kt` | 15분마다 도는 백업 워치독 |
 
 ## 참고
 

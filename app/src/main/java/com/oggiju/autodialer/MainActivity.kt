@@ -156,6 +156,8 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         AutoDialManager.addListener(stateListener)
+        // OS 가 알람을 지웠을 수 있으니 앱을 볼 때마다 워치독을 다시 보장한다.
+        ServiceWatchdog.ensureScheduled(this)
         refresh()
     }
 
@@ -445,6 +447,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyQueueServiceState() {
         val want = AutoDialManager.smsEnabled && AutoDialManager.smsQueueEnabled
         if (!want) {
+            ServiceWatchdog.cancel(this)
             stopService(Intent(this, SmsQueueService::class.java))
             return
         }
@@ -458,6 +461,8 @@ class MainActivity : AppCompatActivity() {
             this,
             Intent(this, SmsQueueService::class.java).setAction(SmsQueueService.ACTION_START)
         )
+        // 앱을 열 때마다 워치독(4분 알람 + 15분 작업)을 다시 보장한다.
+        ServiceWatchdog.ensureScheduled(this)
     }
 
     private fun showSmsTextsDialog() {
