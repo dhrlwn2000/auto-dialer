@@ -22,13 +22,16 @@
 7. **재부팅해도 계속 (v1.2.0)**
    폰이 다시 켜지면(또는 앱을 새로 설치·업데이트하면) 문자 발송 모드와 시트 대기열 사용이 켜져 있는 한
    앱을 열지 않아도 문자 대기열 서비스가 스스로 다시 살아납니다.
-8. **개인정보 없음**
+8. **화면이 꺼져도 계속 (v1.3.0)**
+   휴대폰 화면이 꺼지거나 절전(Doze) 상태가 되어도 문자 대기열 확인이 멈추지 않도록,
+   대기열이 도는 동안만 CPU WakeLock(`PARTIAL_WAKE_LOCK`)을 잡고 중지하면 바로 풉니다.
+9. **개인정보 없음**
    이 저장소에는 고객 전화번호·시트 ID·API 키가 들어 있지 않습니다. 입력한 목록과 시트 주소는 기기 안에만 저장됩니다.
 
 ## 설치
 
 1. 휴대폰에서 아래 주소로 APK를 내려받습니다.
-   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.2.0/auto-dialer-debug.apk>
+   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.3.0/auto-dialer-debug.apk>
    - 릴리스 모음: <https://github.com/dhrlwn2000/auto-dialer/releases>
 2. 내려받은 APK를 열어 설치합니다. ("출처를 알 수 없는 앱 설치" 허용이 필요할 수 있습니다.)
 3. 앱을 처음 열고 아래를 눌러 주세요.
@@ -82,7 +85,7 @@
 v1.2.0 부터는 `.github/workflows/build-release.yml` 이 `v*` 태그를 받아 자동으로 APK 를 빌드하고 Release 에 올립니다.
 
 ```bash
-git tag v1.2.0 && git push origin v1.2.0
+git tag v1.3.0 && git push origin v1.3.0
 ```
 
 로컬에서 직접 빌드하려면:
@@ -95,7 +98,7 @@ git tag v1.2.0 && git push origin v1.2.0
 빌드한 APK를 Release 에 올리려면:
 
 ```bash
-gh release upload v1.2.0 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-debug.apk --clobber
+gh release upload v1.3.0 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-debug.apk --clobber
 ```
 
 - Kotlin, minSdk 29(Android 10) ~ targetSdk 34(Android 14)

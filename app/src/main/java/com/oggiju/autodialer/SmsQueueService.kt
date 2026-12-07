@@ -1,9 +1,11 @@
 package com.oggiju.autodialer
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +29,9 @@ import java.util.Locale
  *  3. 화면·알림에는 마지막 확인 시각과 보낸 건수만 남긴다(고객 번호는 알림에 띄우지 않는다).
  *
  * 문자 발송 모드가 꺼지거나 대기열 사용이 꺼지면 스스로 멈춘다.
+ *
+ * 화면이 꺼지면(Doze) CPU 가 잠들어 30초 주기 확인이 밀리므로, 대기열을 도는 동안
+ * `PARTIAL_WAKE_LOCK` 을 잡아 두고 멈출 때(중지·서비스 파괴) 반드시 푼다.
  */
 class SmsQueueService : Service() {
 
@@ -42,12 +47,16 @@ class SmsQueueService : Service() {
         /** 한 번에 가져오는 최대 건수 */
         private const val BATCH_LIMIT = 5
 
+        /** Doze 모드에서도 대기열 확인이 밀리지 않도록 잡아 두는 CPU WakeLock 태그 */
+        private const val WAKE_LOCK_TAG = "AutoDialer:SmsQueueWakeLock"
+
         private const val NOTIFICATION_ID = Notifications.SMS_QUEUE_ID
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var pollJob: Job? = null
     private var foregroundStarted = false
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -68,6 +77,7 @@ class SmsQueueService : Service() {
     override fun onDestroy() {
         pollJob?.cancel()
         scope.cancel()
+        releaseWakeLock()
         AutoDialManager.smsQueueRunning = false
         AutoDialManager.notifyChanged()
         super.onDestroy()
@@ -81,6 +91,7 @@ class SmsQueueService : Service() {
             return
         }
         enterForeground()
+        acquireWakeLock()
         if (pollJob?.isActive == true) return
         AutoDialManager.smsQueueRunning = true
         AutoDialManager.notifyChanged()
@@ -93,7 +104,34 @@ class SmsQueueService : Service() {
         pollJob?.cancel()
         pollJob = null
         leaveForeground()
+        releaseWakeLock()
         stopSelf()
+    }
+
+    // ---- CPU WakeLock (화면 꺼짐·Doze 대비) ----
+    /** 대기열을 도는 동안만 PARTIAL_WAKE_LOCK 을 잡는다. 이미 잡혀 있으면 다시 잡지 않는다. */
+    private fun acquireWakeLock() {
+        if (wakeLock == null) {
+            val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (powerManager == null) {
+                Log.w(TAG, "PowerManager 를 얻지 못해 WakeLock 을 잡지 못합니다")
+                return
+            }
+            wakeLock = powerManager
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)
+                .apply { setReferenceCounted(false) }
+        }
+        if (wakeLock?.isHeld == true) return
+        runCatching { wakeLock?.acquire() }
+            .onFailure { Log.w(TAG, "WakeLock 획득 실패", it) }
+    }
+
+    /** 잡혀 있을 때만 안전하게 푼다. */
+    private fun releaseWakeLock() {
+        if (wakeLock?.isHeld == true) {
+            runCatching { wakeLock?.release() }
+                .onFailure { Log.w(TAG, "WakeLock 해제 실패", it) }
+        }
     }
 
     private suspend fun pollLoop() {
@@ -169,6 +207,9 @@ class SmsQueueService : Service() {
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         foregroundStarted = false
     }
+
+    // targetSdk 34 라 Android 15(API 35)의 onTimeout(startId, fgsType) 은 아직 필요 없다.
+    // (compileSdk 를 35 이상으로 올릴 때 함께 추가한다.)
 
     private fun updateNotification() {
         if (!foregroundStarted) return
