@@ -82,7 +82,8 @@
 
 ## 빌드
 
-v1.2.0 부터는 `.github/workflows/build-release.yml` 이 `v*` 태그를 받아 자동으로 APK 를 빌드하고 Release 에 올립니다.
+v1.2.0 부터는 `.github/workflows/build-release.yml` 이 `v*` 태그를 받아 자동으로 APK 를 빌드하고 Release 에 올리도록 해 두었습니다.
+(이 워크플로 파일은 GitHub App 에 `workflows` 권한이 없으면 앱이 올릴 수 없으므로, 웹에서 한 번 올려 둔 뒤부터 동작합니다.)
 
 ```bash
 git tag v1.3.0 && git push origin v1.3.0
