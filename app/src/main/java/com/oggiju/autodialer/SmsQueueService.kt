@@ -3,7 +3,9 @@ package com.oggiju.autodialer
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.os.BatteryManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
@@ -32,6 +34,9 @@ import java.util.Locale
  *
  * 화면이 꺼지면(Doze) CPU 가 잠들어 30초 주기 확인이 밀리므로, 대기열을 도는 동안
  * `PARTIAL_WAKE_LOCK` 을 잡아 두고 멈출 때(중지·서비스 파괴) 반드시 푼다.
+ *
+ * 대기열 확인 요청에는 폰 배터리 잔량(`battery_pct`)·충전 여부(`is_charging`)를 함께 보내
+ * 시트 health 에서 폰 상태를 볼 수 있게 한다(값이 없으면 파라미터를 붙이지 않는다).
  */
 class SmsQueueService : Service() {
 
@@ -57,6 +62,9 @@ class SmsQueueService : Service() {
     private var pollJob: Job? = null
     private var foregroundStarted = false
     private var wakeLock: PowerManager.WakeLock? = null
+
+    /** 한 번의 확인 요청에 실어 보낼 배터리 상태 */
+    private data class BatterySnapshot(val pct: Int?, val charging: Boolean?)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -150,7 +158,8 @@ class SmsQueueService : Service() {
             if (url.isBlank()) {
                 AutoDialManager.markPoll("시트 주소가 없습니다")
             } else {
-                val result = SheetBridge.fetchSmsQueue(url, BATCH_LIMIT)
+                val battery = readBattery()
+                val result = SheetBridge.fetchSmsQueue(url, BATCH_LIMIT, battery.pct, battery.charging)
                 if (result.error != null) {
                     AutoDialManager.markPoll("확인 실패: ${result.error}")
                     Log.w(TAG, "대기열 확인 실패: ${result.error}")
@@ -170,6 +179,43 @@ class SmsQueueService : Service() {
             delay(POLL_INTERVAL_MS)
         }
         stopQueue()
+    }
+
+    // ---- 배터리 상태 (시트 health 표시용) ----
+    /**
+     * `ACTION_BATTERY_CHANGED` 스티키 인텐트로 현재 잔량(0~100)과 충전 여부를 읽는다.
+     * 값을 읽지 못하면 null 로 두고 요청에서 뺀다(서버는 마지막 값을 유지한다).
+     */
+    private fun readBattery(): BatterySnapshot {
+        var pct: Int? = null
+        var charging: Boolean? = null
+        try {
+            val sticky = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (sticky != null) {
+                val level = sticky.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = sticky.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+                if (level >= 0 && scale > 0) {
+                    pct = (level * 100 / scale).coerceIn(0, 100)
+                }
+                val status = sticky.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                val plugged = sticky.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL ||
+                    plugged == BatteryManager.BATTERY_PLUGGED_AC ||
+                    plugged == BatteryManager.BATTERY_PLUGGED_USB ||
+                    plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "배터리 상태 읽기 실패", t)
+        }
+        if (pct == null) {
+            // 스티키 인텐트에 잔량이 없을 때만 BatteryManager 로 한 번 더 시도한다.
+            pct = runCatching {
+                val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            }.getOrNull()?.takeIf { it in 0..100 }
+        }
+        return BatterySnapshot(pct, charging)
     }
 
     private suspend fun handleJob(url: String, job: SmsJob) {

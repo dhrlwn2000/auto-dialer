@@ -25,13 +25,16 @@
 8. **화면이 꺼져도 계속 (v1.3.0)**
    휴대폰 화면이 꺼지거나 절전(Doze) 상태가 되어도 문자 대기열 확인이 멈추지 않도록,
    대기열이 도는 동안만 CPU WakeLock(`PARTIAL_WAKE_LOCK`)을 잡고 중지하면 바로 풉니다.
-9. **개인정보 없음**
+9. **폰 배터리 상태 전송 (v1.3.1)**
+   대기열을 확인할 때마다 배터리 잔량(`battery_pct`)과 충전 여부(`is_charging`)를 함께 보내,
+   시트의 `?action=health` 에서 폰이 살아 있는지·배터리가 얼마인지 볼 수 있습니다.
+10. **개인정보 없음**
    이 저장소에는 고객 전화번호·시트 ID·API 키가 들어 있지 않습니다. 입력한 목록과 시트 주소는 기기 안에만 저장됩니다.
 
 ## 설치
 
 1. 휴대폰에서 아래 주소로 APK를 내려받습니다.
-   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.3.0/auto-dialer-debug.apk>
+   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.3.1/auto-dialer-debug.apk>
    - 릴리스 모음: <https://github.com/dhrlwn2000/auto-dialer/releases>
 2. 내려받은 APK를 열어 설치합니다. ("출처를 알 수 없는 앱 설치" 허용이 필요할 수 있습니다.)
 3. 앱을 처음 열고 아래를 눌러 주세요.
@@ -77,7 +80,7 @@
 
 1. `SMS대기` 탭을 만들고 1행에 `대기ID | 연락처 | 고객명 | 종류 | 문자내용 | 상태 | 요청시각 | 발송시각 | 메모` 를 넣습니다(스크립트가 탭이 없으면 만들어 줍니다).
 2. 서버·자동화는 행을 추가하거나 `POST {"action":"sms_enqueue","jobs":[{"number":"010-…","name":"홍길동","type":"before_call","text":"…"}]}` 로 넣습니다.
-3. 앱은 `GET ?action=sms_queue&limit=5` 로 받아 가고, 건마다 `POST {"action":"sms_result","id":"…","status":"sending|sent|failed","note":"…"}` 로 결과를 돌려줍니다.
+3. 앱은 `GET ?action=sms_queue&limit=5&battery_pct=87&is_charging=true` 로 받아 가고, 건마다 `POST {"action":"sms_result","id":"…","status":"sending|sent|failed","note":"…"}` 로 결과를 돌려줍니다.
 4. 이미 다른 자동화가 돌고 있는 스크립트를 고치지 않고 **새 스크립트를 따로 만들어도** 됩니다. 그때는 `Code.gs` 위의 `SPREADSHEET_ID` 에 시트 ID를 넣으면 그 시트를 봅니다.
 
 ## 빌드
@@ -86,7 +89,7 @@ v1.2.0 부터는 `.github/workflows/build-release.yml` 이 `v*` 태그를 받아
 (이 워크플로 파일은 GitHub App 에 `workflows` 권한이 없으면 앱이 올릴 수 없으므로, 웹에서 한 번 올려 둔 뒤부터 동작합니다.)
 
 ```bash
-git tag v1.3.0 && git push origin v1.3.0
+git tag v1.3.1 && git push origin v1.3.1
 ```
 
 로컬에서 직접 빌드하려면:
@@ -99,7 +102,7 @@ git tag v1.3.0 && git push origin v1.3.0
 빌드한 APK를 Release 에 올리려면:
 
 ```bash
-gh release upload v1.3.0 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-debug.apk --clobber
+gh release upload v1.3.1 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-debug.apk --clobber
 ```
 
 - Kotlin, minSdk 29(Android 10) ~ targetSdk 34(Android 14)

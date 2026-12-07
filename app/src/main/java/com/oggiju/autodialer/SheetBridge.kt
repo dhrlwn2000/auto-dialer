@@ -132,19 +132,30 @@ object SheetBridge {
 
     /**
      * 서버(구글 시트 Apps Script)에 쌓인 문자 대기 건을 가져온다.
-     * GET {웹앱 URL}?action=sms_queue&limit=5
+     * GET {웹앱 URL}?action=sms_queue&limit=5&battery_pct=87&is_charging=true
+     * 배터리 값은 함께 보내기만 하고(서버 health 에 표시), 응답에는 영향이 없다.
      * 응답 예: {"jobs":[{"id":"a1","number":"010-1234-5678","name":"홍길동","type":"before_call","text":"..."}]}
      *          또는 배열 [ ... ]
      */
-    suspend fun fetchSmsQueue(url: String, limit: Int = 5): QueueResult =
+    suspend fun fetchSmsQueue(
+        url: String,
+        limit: Int = 5,
+        batteryPct: Int? = null,
+        isCharging: Boolean? = null
+    ): QueueResult =
         withContext(Dispatchers.IO) {
             if (url.isBlank()) return@withContext QueueResult(emptyList(), "대기열 주소가 비어 있습니다")
             try {
-                val fullUrl = if (url.contains("?")) {
-                    "$url&action=sms_queue&limit=$limit"
-                } else {
-                    "$url?action=sms_queue&limit=$limit"
+                val builder = StringBuilder(url)
+                builder.append(if (url.contains("?")) '&' else '?')
+                builder.append("action=sms_queue&limit=").append(limit)
+                if (batteryPct != null && batteryPct in 0..100) {
+                    builder.append("&battery_pct=").append(batteryPct)
                 }
+                if (isCharging != null) {
+                    builder.append("&is_charging=").append(isCharging)
+                }
+                val fullUrl = builder.toString()
                 val connection = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 15000
