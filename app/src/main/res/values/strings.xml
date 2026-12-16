@@ -31,6 +31,9 @@
     <string name="label_sms_before">발신 전 사전 안내 문자</string>
     <string name="label_sms_miss">부재중일 때 통화 가능 시간 요청 문자</string>
     <string name="label_sms_queue">시트에 쌓인 문자 자동 발송 (30초마다 확인)</string>
+    <string name="label_sms_assignee">담당자</string>
+    <string name="hint_sms_assignee">옥기주</string>
+    <string name="btn_sms_assignee_pick">고르기</string>
     <string name="btn_sms_texts">문구 보기·수정</string>
     <string name="btn_sms_test">시험 발송</string>
     <string name="btn_sms_url">시트 주소</string>

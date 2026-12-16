@@ -26,7 +26,7 @@ import java.util.Locale
  * 시트(Apps Script) 문자 대기열을 주기적으로 확인해 실제 문자를 보내는 포그라운드 서비스.
  *
  * 흐름
- *  1. 30초마다 `{웹앱 URL}?action=sms_queue` 로 대기 건을 가져온다(최대 5건).
+ *  1. 30초마다 `{웹앱 URL}?action=sms_queue&assignee={담당자}` 로 내 담당자 행만 가져온다(최대 5건).
  *  2. 건마다 `sms_result … status=sending` 으로 잠금 → 문자 발송 → `sent`/`failed` 로 결과 전송.
  *  3. 화면·알림에는 마지막 확인 시각과 보낸 건수만 남긴다(고객 번호는 알림에 띄우지 않는다).
  *
@@ -163,7 +163,8 @@ class SmsQueueService : Service() {
                 AutoDialManager.markPoll("시트 주소가 없습니다")
             } else {
                 val battery = readBattery()
-                val result = SheetBridge.fetchSmsQueue(url, BATCH_LIMIT, battery.pct, battery.charging)
+                val assignee = AutoDialManager.smsAssignee
+                val result = SheetBridge.fetchSmsQueue(url, BATCH_LIMIT, battery.pct, battery.charging, assignee)
                 if (result.error != null) {
                     AutoDialManager.markPoll("확인 실패: ${result.error}")
                     Log.w(TAG, "대기열 확인 실패: ${result.error}")
@@ -278,7 +279,7 @@ class SmsQueueService : Service() {
             "아직 없음"
         }
         val state = AutoDialManager.smsLastPollText.ifBlank { "대기열 확인 중" }
-        return "마지막 확인 $time · $state · 보낸 문자 ${AutoDialManager.smsSentCount}건" +
+        return "담당자 ${AutoDialManager.smsAssignee} · 마지막 확인 $time · $state · 보낸 문자 ${AutoDialManager.smsSentCount}건" +
             if (AutoDialManager.smsFailedCount > 0) " (실패 ${AutoDialManager.smsFailedCount}건)" else ""
     }
 }

@@ -32,13 +32,18 @@
    삼성 One UI 같은 배터리 절전이 문자 대기열 서비스를 강제 종료해도, 4분마다 깨우는 알람(`AlarmManager`, Doze 에서도 동작)
    과 15분마다 확인하는 백업 작업(`WorkManager`)이 서비스를 다시 띄웁니다. 앱을 다시 열지 않아도
    대기 중인 문자가 계속 나갑니다. 문자 발송 모드·시트 대기열 사용을 끄면 워치독도 함께 꺼집니다.
-11. **개인정보 없음**
+11. **담당자별 문자 대기열 분리 (v1.4.0)**
+   설정 화면에 **담당자** 칸(기본값 `옥기주`)이 생겼습니다. 앱이 대기열을 확인할 때 `assignee=담당자` 를 함께 보내
+   `SMS대기` 탭 J열(`담당자`)이 본인인 행만 가져가 발송합니다. 사무장님들 폰에 같은 APK 를 설치하고 각자 이름만
+   골라 두면 서로의 문자를 가져가지 않습니다. J열이 비어 있는 옛 행은 `옥기주` 로 보고, `assignee` 를 안 보내는
+   v1.3.2 이하 앱·서버에는 예전처럼 전체 대기 행을 돌려줍니다(하위 호환).
+12. **개인정보 없음**
    이 저장소에는 고객 전화번호·시트 ID·API 키가 들어 있지 않습니다. 입력한 목록과 시트 주소는 기기 안에만 저장됩니다.
 
 ## 설치
 
 1. 휴대폰에서 아래 주소로 APK를 내려받습니다.
-   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.3.2/auto-dialer-debug.apk>
+   - 최신 APK: <https://github.com/dhrlwn2000/auto-dialer/releases/download/v1.4.0/auto-dialer-debug.apk>
    - 릴리스 모음: <https://github.com/dhrlwn2000/auto-dialer/releases>
 2. 내려받은 APK를 열어 설치합니다. ("출처를 알 수 없는 앱 설치" 허용이 필요할 수 있습니다.)
 3. 앱을 처음 열고 아래를 눌러 주세요.
@@ -75,6 +80,7 @@
 | 발신 전 사전 안내 문자 | 자동 발신에서 전화를 걸기 1.5초 전에 같은 번호로 사전 문자를 보냅니다 |
 | 부재중 문자 | 부재로 끝난 건에만 "통화 가능하신 시간 남겨주시면…" 문자를 보냅니다(발신 자체가 실패한 건은 제외) |
 | 시트에 쌓인 문자 | `SMS대기` 탭에 `대기` 로 쌓인 문자를 30초마다 확인해 발송하고 결과를 되돌려 적습니다 |
+| 담당자 | `SMS대기` J열(`담당자`)이 내 이름인 행만 가져갑니다. 기본값 `옥기주`, **[고르기]** 로 목록에서 고르거나 직접 입력합니다 |
 
 - 문구는 **[문구 보기·수정]** 에서 바로 고칠 수 있고, **[시험 발송]** 으로 내 번호에 먼저 보내 볼 수 있습니다.
 - 90자(한글)를 넘는 문구는 `SmsManager.divideMessage` + `sendMultipartTextMessage` 로 조각을 나눠 보냅니다(LMS).
@@ -82,9 +88,9 @@
 
 시트 쪽 준비:
 
-1. `SMS대기` 탭을 만들고 1행에 `대기ID | 연락처 | 고객명 | 종류 | 문자내용 | 상태 | 요청시각 | 발송시각 | 메모` 를 넣습니다(스크립트가 탭이 없으면 만들어 줍니다).
-2. 서버·자동화는 행을 추가하거나 `POST {"action":"sms_enqueue","jobs":[{"number":"010-…","name":"홍길동","type":"before_call","text":"…"}]}` 로 넣습니다.
-3. 앱은 `GET ?action=sms_queue&limit=5&battery_pct=87&is_charging=true` 로 받아 가고, 건마다 `POST {"action":"sms_result","id":"…","status":"sending|sent|failed","note":"…"}` 로 결과를 돌려줍니다.
+1. `SMS대기` 탭을 만들고 1행에 `대기ID | 연락처 | 고객명 | 종류 | 문자내용 | 상태 | 요청시각 | 발송시각 | 메모 | 담당자` 를 넣습니다(스크립트가 탭이 없으면 만들어 줍니다). `담당자` 는 비워 두어도 `옥기주` 로 봅니다.
+2. 서버·자동화는 행을 추가하거나 `POST {"action":"sms_enqueue","jobs":[{"number":"010-…","name":"홍길동","type":"before_call","text":"…","assignee":"옥기주"}]}` 로 넣습니다. `assignee` 를 빼면 `옥기주` 로 기록됩니다.
+3. 앱은 `GET ?action=sms_queue&limit=5&assignee=옥기주&battery_pct=87&is_charging=true` 로 받아 가고, 건마다 `POST {"action":"sms_result","id":"…","status":"sending|sent|failed","note":"…"}` 로 결과를 돌려줍니다. `assignee` 를 빼고 호출하면(구버전 앱) 전체 대기 행을 돌려줍니다.
 4. 이미 다른 자동화가 돌고 있는 스크립트를 고치지 않고 **새 스크립트를 따로 만들어도** 됩니다. 그때는 `Code.gs` 위의 `SPREADSHEET_ID` 에 시트 ID를 넣으면 그 시트를 봅니다.
 
 ## 빌드
@@ -93,7 +99,7 @@ v1.2.0 부터는 `.github/workflows/build-release.yml` 이 `v*` 태그를 받아
 (이 워크플로 파일은 GitHub App 에 `workflows` 권한이 없으면 앱이 올릴 수 없으므로, 웹에서 한 번 올려 둔 뒤부터 동작합니다.)
 
 ```bash
-git tag v1.3.2 && git push origin v1.3.2
+git tag v1.4.0 && git push origin v1.4.0
 ```
 
 로컬에서 직접 빌드하려면:
@@ -106,7 +112,7 @@ git tag v1.3.2 && git push origin v1.3.2
 빌드한 APK를 Release 에 올리려면:
 
 ```bash
-gh release upload v1.3.2 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-debug.apk --clobber
+gh release upload v1.4.0 app/build/outputs/apk/debug/app-debug.apk#auto-dialer-debug.apk --clobber
 ```
 
 - Kotlin, minSdk 29(Android 10) ~ targetSdk 34(Android 14)

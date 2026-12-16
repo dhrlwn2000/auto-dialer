@@ -21,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +49,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swSmsBefore: SwitchCompat
     private lateinit var swSmsMiss: SwitchCompat
     private lateinit var swSmsQueue: SwitchCompat
+    private lateinit var etAssignee: EditText
+    private lateinit var btnAssigneePick: Button
     private lateinit var tvSmsStatus: TextView
     private lateinit var btnSmsTexts: Button
     private lateinit var btnSmsTest: Button
@@ -84,6 +87,8 @@ class MainActivity : AppCompatActivity() {
         swSmsBefore = findViewById(R.id.swSmsBefore)
         swSmsMiss = findViewById(R.id.swSmsMiss)
         swSmsQueue = findViewById(R.id.swSmsQueue)
+        etAssignee = findViewById(R.id.etAssignee)
+        btnAssigneePick = findViewById(R.id.btnAssigneePick)
         tvSmsStatus = findViewById(R.id.tvSmsStatus)
         btnSmsTexts = findViewById(R.id.btnSmsTexts)
         btnSmsTest = findViewById(R.id.btnSmsTest)
@@ -108,6 +113,11 @@ class MainActivity : AppCompatActivity() {
         swSmsBefore.isChecked = AutoDialManager.smsBeforeCall
         swSmsMiss.isChecked = AutoDialManager.smsOnMiss
         swSmsQueue.isChecked = AutoDialManager.smsQueueEnabled
+        etAssignee.setText(AutoDialManager.smsAssignee)
+        etAssignee.doAfterTextChanged { text ->
+            AutoDialManager.smsAssignee = text?.toString().orEmpty().trim()
+        }
+        btnAssigneePick.setOnClickListener { showAssigneePicker() }
 
         swSms.setOnCheckedChangeListener { _, checked ->
             if (checked && !SmsSender.hasPermission(this)) {
@@ -164,6 +174,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         AutoDialManager.removeListener(stateListener)
         AutoDialManager.inputText = etInput.text.toString()
+        if (etAssignee.text.isNullOrBlank()) etAssignee.setText(AutoDialManager.smsAssignee)
         super.onStop()
     }
 
@@ -618,6 +629,19 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /** 담당자 이름을 목록에서 고르거나 직접 입력한 값으로 바꾼다. */
+    private fun showAssigneePicker() {
+        val names = AutoDialManager.SMS_ASSIGNEE_PRESETS.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("담당자 선택")
+            .setItems(names) { _, which ->
+                etAssignee.setText(names[which])
+                toast("담당자를 ${names[which]} 님으로 설정했습니다")
+            }
+            .setNegativeButton("닫기", null)
+            .show()
+    }
+
     private fun checkSmsQueueOnce(url: String) {
         if (url.isBlank()) {
             toast("주소를 입력하세요")
@@ -625,13 +649,13 @@ class MainActivity : AppCompatActivity() {
         }
         tvSmsStatus.text = "대기열을 확인하는 중…"
         scope.launch {
-            val result = SheetBridge.fetchSmsQueue(url, 5)
+            val result = SheetBridge.fetchSmsQueue(url, 5, assignee = AutoDialManager.smsAssignee)
             tvSmsStatus.text = if (result.error != null) {
                 "대기열 확인 실패: ${result.error}"
             } else if (result.jobs.isEmpty()) {
-                "대기 중인 문자가 없습니다"
+                "${AutoDialManager.smsAssignee} 님 담당 대기 문자가 없습니다"
             } else {
-                "대기 중인 문자 ${result.jobs.size}건이 있습니다"
+                "${AutoDialManager.smsAssignee} 님 담당 대기 문자 ${result.jobs.size}건이 있습니다"
             }
             toast(tvSmsStatus.text.toString())
         }
@@ -706,7 +730,7 @@ class MainActivity : AppCompatActivity() {
             AutoDialManager.smsQueueUrl.isBlank() -> "대기열 주소 필요"
             AutoDialManager.smsQueueRunning -> {
                 val text = AutoDialManager.smsLastPollText.ifBlank { "확인 중" }
-                "대기열 켜짐($text · 보낸 ${AutoDialManager.smsSentCount}건)"
+                "대기열 켜짐(${AutoDialManager.smsAssignee} · $text · 보낸 ${AutoDialManager.smsSentCount}건)"
             }
             else -> "대기열 멈춤"
         }

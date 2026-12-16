@@ -36,6 +36,16 @@ object AutoDialManager {
     private const val KEY_SMS_BEFORE_TEXT = "sms_before_text"
     private const val KEY_SMS_MISS_TEXT = "sms_miss_text"
     private const val KEY_SMS_TEST_NUMBER = "sms_test_number"
+    private const val KEY_SMS_ASSIGNEE = "sms_assignee"
+
+    /** 문자 대기열에서 가져올 담당자 기본값 (옥기주 탭·기존 SMS대기 행과 같은 이름) */
+    const val DEFAULT_SMS_ASSIGNEE = "옥기주"
+
+    /** 앱 설정 화면에서 고를 수 있는 담당자 이름 (시트의 탭 이름과 같다) */
+    val SMS_ASSIGNEE_PRESETS = listOf(
+        "옥기주", "윤경민", "조승배", "김정석", "정주용",
+        "김민준.김학선", "김승학", "김성훈", "김현민"
+    )
 
     const val DEFAULT_TIMEOUT_SECONDS = 25
     const val DEFAULT_WAIT_SECONDS = 3
@@ -151,6 +161,16 @@ object AutoDialManager {
         get() = prefs?.getString(KEY_SMS_TEST_NUMBER, "").orEmpty()
         set(value) {
             prefs?.edit()?.putString(KEY_SMS_TEST_NUMBER, value.trim())?.apply()
+        }
+
+    /**
+     * 문자 대기열에서 가져올 담당자 이름. 기본값 '옥기주'.
+     * 비우거나 저장된 값이 없으면 기본값 '옥기주' 로 동작한다.
+     */
+    var smsAssignee: String
+        get() = prefs?.getString(KEY_SMS_ASSIGNEE, "").orEmpty().trim().ifBlank { DEFAULT_SMS_ASSIGNEE }
+        set(value) {
+            prefs?.edit()?.putString(KEY_SMS_ASSIGNEE, value.trim())?.apply()
         }
 
     // ---- 문자 발송 진행 상태 (화면 표시용, 메모리) ----

@@ -11,7 +11,7 @@
  * 설치
  *   1) 구글 시트를 만들고 첫 탭 A열=이름, B열=전화번호 로 목록을 채운다.
  *   2) 문자 대기열을 쓸 때는 'SMS대기' 탭을 만들고 1행에 아래 머리글을 넣는다.
- *      A 대기ID | B 연락처 | C 고객명 | D 종류 | E 문자내용 | F 상태 | G 요청시각 | H 발송시각 | I 메모
+ *      A 대기ID | B 연락처 | C 고객명 | D 종류 | E 문자내용 | F 상태 | G 요청시각 | H 발송시각 | I 메모 | J 담당자(선택)
  *   3) 확장 프로그램 > Apps Script 에서 이 코드를 붙여넣는다.
  *   4) 배포 > 새 배포 > 유형: 웹 앱, 실행: 나, 액세스: 링크가 있는 모든 사용자.
  *      이미 배포한 웹앱이 있으면 [배포 관리] > 편집 > 버전: 새 버전 으로 올리면 주소(/exec)가 그대로 유지된다.
@@ -34,8 +34,11 @@ function ss_() {
 }
 
 var SMS_HEADER = [
-  '대기ID', '연락처', '고객명', '종류', '문자내용', '상태', '요청시각', '발송시각', '메모'
+  '대기ID', '연락처', '고객명', '종류', '문자내용', '상태', '요청시각', '발송시각', '메모', '담당자'
 ];
+
+// 담당자(J열)가 비어 있는 옛 행은 이 이름으로 본다. 앱이 assignee= 를 안 보내면 예전처럼 전체를 돌려준다.
+var SMS_DEFAULT_ASSIGNEE = '옥기주';
 
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || 'list';
@@ -45,7 +48,8 @@ function doGet(e) {
     }
     if (action === 'sms_queue') {
       var limit = Number((e && e.parameter && e.parameter.limit) || 5);
-      return jsonOut(smsQueue_(isNaN(limit) ? 5 : limit));
+      var assignee = (e && e.parameter && e.parameter.assignee) || '';
+      return jsonOut(smsQueue_(isNaN(limit) ? 5 : limit, assignee));
     }
     return jsonOut({ ok: false, error: 'unknown action: ' + action });
   } catch (err) {
@@ -69,7 +73,7 @@ function doPost(e) {
       return jsonOut(smsResult_(body));
     }
     if (body.action === 'sms_enqueue') {
-      return jsonOut(smsEnqueue_(body.jobs || []));
+      return jsonOut(smsEnqueue_(body.jobs || [], body.assignee || ''));
     }
     return jsonOut({ ok: false, error: 'unknown action: ' + body.action });
   } catch (err) {
@@ -122,13 +126,16 @@ function smsSheet_() {
 
 /**
  * 대기 중인 문자를 가져온다. 상태가 비어 있거나 '대기' 인 행만.
- * 응답: { ok:true, jobs:[{id, number, name, type, text}] }
+ * assignee 가 있으면 J열 담당자가 같은 행만 돌려준다(빈 옛 행은 SMS_DEFAULT_ASSIGNEE).
+ * assignee 가 없으면 예전 앱(v1.3.2 이하)처럼 전체 대기 행을 돌려준다.
+ * 응답: { ok:true, jobs:[{id, number, name, type, text, assignee}] }
  */
-function smsQueue_(limit) {
+function smsQueue_(limit, assignee) {
   var sheet = smsSheet_();
   var last = sheet.getLastRow();
   if (last < 2) return { ok: true, jobs: [] };
 
+  var wantAssignee = String(assignee || '').trim();
   var values = sheet.getRange(2, 1, last - 1, SMS_HEADER.length).getValues();
   var jobs = [];
   for (var i = 0; i < values.length && jobs.length < limit; i++) {
@@ -138,12 +145,15 @@ function smsQueue_(limit) {
     var number = String(row[1] || '').trim();
     var text = String(row[4] || '').trim();
     if (!number || !text) continue;
+    var rowAssignee = String(row[9] || '').trim() || SMS_DEFAULT_ASSIGNEE;
+    if (wantAssignee && rowAssignee !== wantAssignee) continue;
     jobs.push({
       id: String(row[0] || '').trim(),
       number: number,
       name: String(row[2] || '').trim(),
       type: String(row[3] || '').trim(),
-      text: text
+      text: text,
+      assignee: rowAssignee
     });
   }
   return { ok: true, jobs: jobs };
@@ -180,9 +190,10 @@ function smsResult_(body) {
 
 /**
  * 문자를 대기열에 넣는다. (서버·자동화에서 호출)
- * body: {jobs:[{number, name, type, text}]}  → 각 행에 대기ID 를 만들어 기록
+ * body: {jobs:[{number, name, type, text, assignee}], assignee}  → 각 행에 대기ID 를 만들어 기록
+ * 담당자(assignee)를 안 보내면 '옥기주' 로 기록한다.
  */
-function smsEnqueue_(jobs) {
+function smsEnqueue_(jobs, topAssignee) {
   if (!jobs || !jobs.length) return { ok: false, error: 'jobs 가 없습니다' };
   var sheet = smsSheet_();
   var now = new Date();
@@ -192,7 +203,8 @@ function smsEnqueue_(jobs) {
     var text = String(job.text || '').trim();
     if (!number || !text) return;
     var id = Utilities.getUuid().replace(/-/g, '').substring(0, 12);
-    rows.push([id, number, job.name || '', job.type || '', text, '대기', now, '', '']);
+    var assignee = String(job.assignee || job['담당자'] || topAssignee || '').trim() || SMS_DEFAULT_ASSIGNEE;
+    rows.push([id, number, job.name || '', job.type || '', text, '대기', now, '', '', assignee]);
   });
   if (!rows.length) return { ok: false, error: '유효한 job 이 없습니다' };
   sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, SMS_HEADER.length).setValues(rows);

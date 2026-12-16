@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * 구글 시트 Apps Script 웹앱 연동 (선택 사항).
@@ -132,8 +133,10 @@ object SheetBridge {
 
     /**
      * 서버(구글 시트 Apps Script)에 쌓인 문자 대기 건을 가져온다.
-     * GET {웹앱 URL}?action=sms_queue&limit=5&battery_pct=87&is_charging=true
+     * GET {웹앱 URL}?action=sms_queue&limit=5&assignee=옥기주&battery_pct=87&is_charging=true
      * 배터리 값은 함께 보내기만 하고(서버 health 에 표시), 응답에는 영향이 없다.
+     * assignee(v1.4.0): 담당자 이름. 보내면 시트 SMS대기 의 담당자(J열)가 같은 행만 돌려받는다.
+     *   비워 두면 파라미터를 붙이지 않아 예전 앱처럼 전체 대기 행을 받는다.
      * 응답 예: {"jobs":[{"id":"a1","number":"010-1234-5678","name":"홍길동","type":"before_call","text":"..."}]}
      *          또는 배열 [ ... ]
      */
@@ -141,7 +144,8 @@ object SheetBridge {
         url: String,
         limit: Int = 5,
         batteryPct: Int? = null,
-        isCharging: Boolean? = null
+        isCharging: Boolean? = null,
+        assignee: String? = null
     ): QueueResult =
         withContext(Dispatchers.IO) {
             if (url.isBlank()) return@withContext QueueResult(emptyList(), "대기열 주소가 비어 있습니다")
@@ -149,6 +153,10 @@ object SheetBridge {
                 val builder = StringBuilder(url)
                 builder.append(if (url.contains("?")) '&' else '?')
                 builder.append("action=sms_queue&limit=").append(limit)
+                val assigneeName = assignee?.trim().orEmpty()
+                if (assigneeName.isNotEmpty()) {
+                    builder.append("&assignee=").append(URLEncoder.encode(assigneeName, "UTF-8"))
+                }
                 if (batteryPct != null && batteryPct in 0..100) {
                     builder.append("&battery_pct=").append(batteryPct)
                 }
